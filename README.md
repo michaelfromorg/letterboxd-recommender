@@ -1,12 +1,23 @@
 # Letterboxd Recommender
 
-Get a movie recommendation based on your Letterboxd watch history.
+Get film recommendations based on your recent Letterboxd diary.
 
-## About
+## How it works
 
-The app consists on a one-page Svelte front-end and single AWS Lambda function deployed via SAM.
+A SvelteKit app deployed on Vercel. `GET /api/recommend?username=...&genre=...`:
 
-## TO-DOs
+1. Reads the user's public RSS feed (`letterboxd.com/<user>/rss/`): their ~50 most recent diary entries with ratings, likes and reviews.
+2. Asks Claude for recommendations as structured output, then drops any the user has already logged.
+3. Looks each one up on TMDB for a poster and a `letterboxd.com/tmdb/<id>/` link.
 
-- [ ] Improve look-and-feel on mobile
-- [ ] Configure secrets correctly on AWS
+## Development
+
+```sh
+cd client
+cp .env.example .env   # fill in ANTHROPIC_API_KEY, and TMDB_API_KEY for posters
+npm install
+npm run dev
+npm test
+```
+
+Get a TMDB key (free) under Settings -> API on themoviedb.org.

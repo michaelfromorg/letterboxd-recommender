@@ -9,13 +9,12 @@
 		reason: string;
 
 		tmdbPosterUrl?: string;
-		slug?: string;
+		letterboxdUrl?: string;
 	}
 
 	// form inputs
 	let username = '';
 	let genre = '';
-	let sourceType = 'Diary';
 
 	// page content
 	let recommendations: Movie[] = [];
@@ -46,23 +45,16 @@
 	];
 	const accentColors = ['#00E054', '#40BCF4', '#FF8000'];
 
-	let apiBaseUrl: string;
-	if (import.meta.env.MODE === 'development') {
-		apiBaseUrl = 'http://localhost:3000';
-	} else {
-		apiBaseUrl = 'https://coeziqkzva.execute-api.us-west-2.amazonaws.com/Prod';
-	}
-
 	async function getRecommendations(): Promise<void> {
 		loading = true;
 		error = null;
 
 		try {
-			const response = await fetch(
-				`${apiBaseUrl}/recommend?username=${encodeURIComponent(username)}&genre=${encodeURIComponent(genre)}&source=${encodeURIComponent(sourceType)}`
-			);
+			const params = new URLSearchParams({ username, genre });
+			const response = await fetch(`/api/recommend?${params}`);
 			if (!response.ok) {
-				throw new Error('Failed to fetch recommendations.');
+				const body = await response.json().catch(() => null);
+				throw new Error(body?.message ?? 'Failed to fetch recommendations.');
 			}
 			recommendations = await response.json();
 		} catch (err) {
@@ -132,29 +124,6 @@
 							placeholder="(some Letterboxd username)"
 							style="--accent-color: {accentColor};"
 						/>
-						<span class="text-center">based on their</span>
-						<div class="flex flex-row justify-center items-center space-x-6">
-							<label class="flex items-center space-x-2">
-								<input
-									type="radio"
-									bind:group={sourceType}
-									value="Diary"
-									class="custom-radio"
-									style="--accent-color: {accentColor};"
-								/>
-								<span>Diary</span>
-							</label>
-							<label class="flex items-center space-x-2">
-								<input
-									type="radio"
-									bind:group={sourceType}
-									value="Reviews"
-									class="custom-radio"
-									style="--accent-color: {accentColor};"
-								/>
-								<span>Reviews</span>
-							</label>
-						</div>
 						<span class="text-center">in the genre of</span>
 						<select
 							bind:value={genre}
@@ -199,14 +168,26 @@
 			>
 				{#each recommendations as movie}
 					<div class="movie-card group" style="--accent-color: {accentColor};">
-						<a href={`https://letterboxd.com/film/${movie.slug}/`} target="_blank">
-							<img src={movie.tmdbPosterUrl} alt={movie.name} class="w-full h-auto rounded-t-lg" />
+						<a href={movie.letterboxdUrl} target="_blank">
+							{#if movie.tmdbPosterUrl}
+								<img
+									src={movie.tmdbPosterUrl}
+									alt={movie.name}
+									class="w-full h-auto rounded-t-lg"
+								/>
+							{:else}
+								<div
+									class="w-full aspect-[2/3] rounded-t-lg bg-[#2c3440] flex items-center justify-center p-4 text-center text-gray-400"
+								>
+									{movie.name}
+								</div>
+							{/if}
 						</a>
 						<div class="p-4 bg-[#1c2228] rounded-b-lg">
 							<h3
 								class="text-base sm:text-lg font-semibold mb-2 group-hover:text-[var(--accent-color)] transition-colors"
 							>
-								<a href={`https://letterboxd.com/film/${movie.slug}/`} target="_blank">
+								<a href={movie.letterboxdUrl} target="_blank">
 									{movie.name} ({movie.year})
 								</a>
 							</h3>
@@ -300,43 +281,6 @@
 	.loader {
 		@apply border-4 border-gray-700 rounded-full w-10 h-10 sm:w-12 sm:h-12 animate-spin;
 		border-top-color: var(--accent-color);
-	}
-
-	.custom-radio {
-		appearance: none;
-		background-color: transparent;
-		margin: 0;
-		font: inherit;
-		color: var(--accent-color);
-		width: 1.25em;
-		height: 1.25em;
-		border: 2px solid #4a5568;
-		border-radius: 50%;
-		display: grid;
-		place-content: center;
-		cursor: pointer;
-		transition:
-			background-color 0.2s ease,
-			border-color 0.2s ease;
-	}
-
-	.custom-radio::before {
-		content: '';
-		width: 0.65em;
-		height: 0.65em;
-		border-radius: 50%;
-		transform: scale(0);
-		transition: 120ms transform ease-in-out;
-		background-color: var(--accent-color);
-	}
-
-	.custom-radio:checked::before {
-		transform: scale(1);
-	}
-
-	.custom-radio:focus {
-		outline: none;
-		box-shadow: 0 0 0 2px var(--accent-color);
 	}
 
 	footer a {

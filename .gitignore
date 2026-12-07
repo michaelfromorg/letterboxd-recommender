@@ -2,14 +2,6 @@
 
 dist/
 
-### Lambda.gitignore
-
-.aws-sam/
-aws/deploy.sh
-aws/samconfig.toml
-env.json
-function.zip
-
 ### Svelte.gitignore
 
 node_modules
