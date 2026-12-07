@@ -16,6 +16,12 @@
 	let username = '';
 	let genre = '';
 
+	// optional: the visitor's own LLM key, kept in this browser only
+	type Provider = 'anthropic' | 'openai';
+	let ownKeyProvider: Provider = 'anthropic';
+	let ownKey = '';
+	const OWN_KEY_STORAGE = 'letterboxd-recommender:own-key';
+
 	// page content
 	let recommendations: Movie[] = [];
 	let loading = false;
@@ -51,7 +57,10 @@
 
 		try {
 			const params = new URLSearchParams({ username, genre });
-			const response = await fetch(`/api/recommend?${params}`);
+			const headers: Record<string, string> = ownKey.trim()
+				? { 'x-llm-provider': ownKeyProvider, 'x-llm-api-key': ownKey.trim() }
+				: {};
+			const response = await fetch(`/api/recommend?${params}`, { headers });
 			if (!response.ok) {
 				const body = await response.json().catch(() => null);
 				throw new Error(body?.message ?? 'Failed to fetch recommendations.');
@@ -76,7 +85,23 @@
 	onMount(() => {
 		document.body.classList.add('font-inter');
 		accentColor = accentColors[Math.floor(Math.random() * accentColors.length)];
+
+		const saved = localStorage.getItem(OWN_KEY_STORAGE);
+		if (saved) {
+			({ provider: ownKeyProvider, key: ownKey } = JSON.parse(saved));
+		}
 	});
+
+	function saveOwnKey(): void {
+		if (ownKey.trim()) {
+			localStorage.setItem(
+				OWN_KEY_STORAGE,
+				JSON.stringify({ provider: ownKeyProvider, key: ownKey.trim() })
+			);
+		} else {
+			localStorage.removeItem(OWN_KEY_STORAGE);
+		}
+	}
 </script>
 
 <svelte:head>
@@ -136,6 +161,34 @@
 							{/each}
 						</select>
 					</div>
+					<details class="text-sm text-gray-400 max-w-xs mx-auto">
+						<summary class="cursor-pointer text-center">Use your own API key</summary>
+						<div class="mt-3 space-y-3">
+							<p>
+								The site's key allows a few free recommendations per day. With your own key there's
+								no limit. It's kept in this browser and sent with each request, never stored on the
+								server.
+							</p>
+							<select
+								bind:value={ownKeyProvider}
+								on:change={saveOwnKey}
+								class="custom-select w-full"
+								style="--accent-color: {accentColor};"
+							>
+								<option value="anthropic">Anthropic (Claude)</option>
+								<option value="openai">OpenAI</option>
+							</select>
+							<input
+								type="password"
+								bind:value={ownKey}
+								on:change={saveOwnKey}
+								autocomplete="off"
+								placeholder={ownKeyProvider === 'openai' ? 'sk-...' : 'sk-ant-...'}
+								class="text-center inline-input w-full"
+								style="--accent-color: {accentColor};"
+							/>
+						</div>
+					</details>
 					<div class="flex justify-center">
 						<button
 							type="submit"

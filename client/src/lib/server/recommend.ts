@@ -1,5 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import OpenAI from 'openai';
+import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
 
 import type { DiaryEntry, RecommendedFilm } from './types.js';
@@ -26,13 +28,49 @@ const RecommendationsSchema = z.object({
 	)
 });
 
-export class RecommendationRefusedError extends Error {}
+export type LlmProvider = 'anthropic' | 'openai';
+
+export interface LlmCredentials {
+	provider: LlmProvider;
+	apiKey: string;
+}
+
+export class InvalidApiKeyError extends Error {}
+
+export class NoRecommendationsError extends Error {}
+
+type Candidates = z.infer<typeof RecommendationsSchema>['recommendations'];
 
 export async function recommendFilms(
-	client: Anthropic,
+	credentials: LlmCredentials,
 	history: DiaryEntry[],
 	genre?: string
 ): Promise<RecommendedFilm[]> {
+	const userMessage = buildUserMessage(history, genre);
+
+	let candidates: Candidates;
+	try {
+		candidates =
+			credentials.provider === 'openai'
+				? await askOpenAI(credentials.apiKey, userMessage)
+				: await askClaude(credentials.apiKey, userMessage);
+	} catch (err) {
+		if (err instanceof Anthropic.AuthenticationError || err instanceof OpenAI.AuthenticationError) {
+			throw new InvalidApiKeyError(`The ${credentials.provider} API key was rejected`);
+		}
+		throw err;
+	}
+
+	const films = candidates.map((film) => ({
+		name: film.title,
+		year: String(film.year),
+		reason: film.reason
+	}));
+	return pickUnseen(films, history, RECOMMENDATION_COUNT);
+}
+
+async function askClaude(apiKey: string, userMessage: string): Promise<Candidates> {
+	const client = new Anthropic({ apiKey });
 	const response = await client.beta.messages.parse({
 		model: 'claude-opus-5-5',
 		max_tokens: 16000,
@@ -43,21 +81,31 @@ export async function recommendFilms(
 		betas: ['server-side-fallback-2026-07-01'],
 		fallbacks: 'default',
 		system: SYSTEM_PROMPT,
-		messages: [{ role: 'user', content: buildUserMessage(history, genre) }]
+		messages: [{ role: 'user', content: userMessage }]
 	});
 
 	if (response.stop_reason === 'refusal' || !response.parsed_output) {
-		throw new RecommendationRefusedError(
-			`No recommendations (stop_reason: ${response.stop_reason})`
+		throw new NoRecommendationsError(
+			`Claude returned no recommendations (${response.stop_reason})`
 		);
 	}
+	return response.parsed_output.recommendations;
+}
 
-	const candidates = response.parsed_output.recommendations.map((film) => ({
-		name: film.title,
-		year: String(film.year),
-		reason: film.reason
-	}));
-	return pickUnseen(candidates, history, RECOMMENDATION_COUNT);
+async function askOpenAI(apiKey: string, userMessage: string): Promise<Candidates> {
+	const client = new OpenAI({ apiKey });
+	const response = await client.responses.parse({
+		model: 'gpt-6.2-astra',
+		reasoning: { effort: 'low' },
+		instructions: SYSTEM_PROMPT,
+		input: userMessage,
+		text: { format: zodTextFormat(RecommendationsSchema, 'recommendations') }
+	});
+
+	if (!response.output_parsed) {
+		throw new NoRecommendationsError('OpenAI returned no recommendations');
+	}
+	return response.output_parsed.recommendations;
 }
 
 export function buildUserMessage(history: DiaryEntry[], genre?: string): string {
