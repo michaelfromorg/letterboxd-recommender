@@ -6,7 +6,7 @@
 		readLetterboxdExportZip,
 		selectForPrompt,
 		type LetterboxdExport
-	} from '$lib/letterboxdExport';
+	} from '#lib/letterboxdExport.ts';
 
 	// types
 	interface Movie {
@@ -19,24 +19,26 @@
 	}
 
 	// form inputs
-	let username = '';
-	let genre = '';
+	let username = $state('');
+	let genre = $state('');
 
 	// optional: a Letterboxd export (.zip) for the full history instead of RSS
-	let letterboxdExport: LetterboxdExport | null = null;
-	let exportError: string | null = null;
+	let letterboxdExport: LetterboxdExport | null = $state(null);
+	let exportError: string | null = $state(null);
 
 	// optional: the visitor's own LLM key, kept in this browser only
 	type Provider = 'anthropic' | 'openai';
-	let ownKeyProvider: Provider = 'anthropic';
-	let ownKey = '';
+	let ownKeyProvider: Provider = $state('anthropic');
+	let ownKey = $state('');
 	const OWN_KEY_STORAGE = 'letterboxd-recommender:own-key';
 
+	const accentColors = ['#00E054', '#40BCF4', '#FF8000'];
+
 	// page content
-	let recommendations: Movie[] = [];
-	let loading = false;
-	let error: string | null = null;
-	let accentColor: string;
+	let recommendations: Movie[] = $state([]);
+	let loading = $state(false);
+	let error: string | null = $state(null);
+	let accentColor = $state(accentColors[0]);
 
 	// static data
 	const genres: string[] = [
@@ -59,9 +61,9 @@
 		'War',
 		'Western'
 	];
-	const accentColors = ['#00E054', '#40BCF4', '#FF8000'];
 
-	async function getRecommendations(): Promise<void> {
+	async function getRecommendations(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
 		loading = true;
 		error = null;
 
@@ -173,14 +175,16 @@
 			/>
 			<h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-center">
 				<span style="color: {accentColor};" class="block xs:inline">Letterboxd</span><span
-					class="block xs:inline">Recommender</span
+					class="block xs:inline"
 				>
+					Recommender
+				</span>
 			</h1>
 		</div>
 
 		{#if !recommendations.length && !loading && !error}
 			<div class="w-full bg-[#1c2228] p-4 sm:p-8 rounded-lg shadow-lg">
-				<form on:submit|preventDefault={getRecommendations} class="space-y-6 sm:space-y-8">
+				<form onsubmit={getRecommendations} class="space-y-6 sm:space-y-8">
 					<div
 						class="text-lg sm:text-xl text-gray-300 leading-relaxed flex flex-col items-center justify-center space-y-4"
 					>
@@ -191,9 +195,11 @@
 								{letterboxdExport.entries.length} rated, reviewed or liked)
 								<button
 									type="button"
-									on:click={clearExport}
-									class="underline text-sm text-gray-400 ml-1">use a username instead</button
+									onclick={clearExport}
+									class="underline text-sm text-gray-400 ml-1"
 								>
+									use a username instead
+								</button>
 							</p>
 						{:else}
 							<input
@@ -208,12 +214,12 @@
 								or
 								<label class="underline cursor-pointer">
 									upload your Letterboxd export
-									<input type="file" accept=".zip" on:change={loadExport} class="sr-only" />
+									<input type="file" accept=".zip" onchange={loadExport} class="sr-only" />
 								</label>
 								(the .zip from
-								<a href="https://letterboxd.com/settings/data/" target="_blank" class="underline"
-									>Settings -> Data</a
-								>) to use your whole history
+								<a href="https://letterboxd.com/settings/data/" target="_blank" class="underline">
+									Settings -> Data
+								</a>) to use your whole history
 							</p>
 							{#if exportError}
 								<p class="text-sm text-red-500">{exportError}</p>
@@ -226,7 +232,7 @@
 							style="--accent-color: {accentColor};"
 						>
 							<option value="">Any genre</option>
-							{#each genres as genreOption}
+							{#each genres as genreOption (genreOption)}
 								<option value={genreOption}>{genreOption}</option>
 							{/each}
 						</select>
@@ -241,7 +247,7 @@
 							</p>
 							<select
 								bind:value={ownKeyProvider}
-								on:change={saveOwnKey}
+								onchange={saveOwnKey}
 								class="custom-select w-full"
 								style="--accent-color: {accentColor};"
 							>
@@ -251,7 +257,7 @@
 							<input
 								type="password"
 								bind:value={ownKey}
-								on:change={saveOwnKey}
+								onchange={saveOwnKey}
 								autocomplete="off"
 								placeholder={ownKeyProvider === 'openai' ? 'sk-...' : 'sk-ant-...'}
 								class="text-center inline-input w-full"
@@ -263,8 +269,10 @@
 						<button
 							type="submit"
 							class="btn-primary w-full max-w-xs"
-							style="--accent-color: {accentColor};">Go!</button
+							style="--accent-color: {accentColor};"
 						>
+							Go!
+						</button>
 					</div>
 				</form>
 			</div>
@@ -279,9 +287,9 @@
 		{#if error}
 			<div class="max-w-md mx-auto bg-[#1c2228] p-6 sm:p-8 rounded-lg shadow-lg text-center">
 				<p class="text-red-500 mb-4">{error}</p>
-				<button on:click={resetForm} class="btn-secondary" style="--accent-color: {accentColor};"
-					>Try Again</button
-				>
+				<button onclick={resetForm} class="btn-secondary" style="--accent-color: {accentColor};">
+					Try Again
+				</button>
 			</div>
 		{/if}
 
@@ -289,7 +297,7 @@
 			<div
 				class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6 mt-8 sm:mt-12"
 			>
-				{#each recommendations as movie}
+				{#each recommendations as movie (`${movie.name} ${movie.year}`)}
 					<div class="movie-card group" style="--accent-color: {accentColor};">
 						<a href={movie.letterboxdUrl} target="_blank">
 							{#if movie.tmdbPosterUrl}
@@ -321,9 +329,9 @@
 			</div>
 
 			<div class="text-center mt-8 sm:mt-12">
-				<button on:click={resetForm} class="btn-primary" style="--accent-color: {accentColor};"
-					>Go again</button
-				>
+				<button onclick={resetForm} class="btn-primary" style="--accent-color: {accentColor};">
+					Go again
+				</button>
 			</div>
 		{/if}
 
@@ -333,8 +341,10 @@
 					Made with ☕ by <a
 						href="https://github.com/michaelfromyeg"
 						target="_blank"
-						class="underline hover:text-[var(--accent-color)] transition-colors">Michael DeMarco</a
+						class="underline hover:text-[var(--accent-color)] transition-colors"
 					>
+						Michael DeMarco
+					</a>
 				</p>
 				<p class="text-xs sm:text-sm mt-2">
 					© {new Date().getFullYear()} Letterboxd Recommender. All rights reserved.
@@ -345,6 +355,8 @@
 </main>
 
 <style lang="postcss">
+	@reference "../app.css";
+
 	:global(body) {
 		@apply bg-[#14181c] text-white font-inter;
 	}

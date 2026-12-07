@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import Papa from 'papaparse';
 
-import type { DiaryEntry, SeenFilm } from '$lib/types';
+import type { DiaryEntry, SeenFilm } from '#lib/types.ts';
 
 /**
  * Most entries sent for the prompt. A full export can hold thousands of films;

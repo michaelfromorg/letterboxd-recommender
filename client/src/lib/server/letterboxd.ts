@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 
-import type { DiaryEntry } from '$lib/types';
+import type { DiaryEntry } from '#lib/types.ts';
 
 export class LetterboxdUserNotFoundError extends Error {
 	constructor(username: string) {

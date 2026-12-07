@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildUserMessage, pickUnseen } from './recommend.js';
-import type { DiaryEntry, RecommendedFilm } from '$lib/types';
+import type { DiaryEntry, RecommendedFilm } from '#lib/types.ts';
 
 function entry(overrides: Partial<DiaryEntry>): DiaryEntry {
 	return { title: 'Arrival', year: '2016', liked: false, rewatch: false, ...overrides };
