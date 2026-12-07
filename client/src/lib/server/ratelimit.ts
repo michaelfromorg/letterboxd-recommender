@@ -1,3 +1,4 @@
+import { dev } from '$app/environment';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 
@@ -5,16 +6,25 @@ import { Redis } from '@upstash/redis';
 // the visitor's own key don't count.
 export const FREE_REQUESTS_PER_DAY = 5;
 
+export class RateLimiterUnavailableError extends Error {}
+
 let limiter: Ratelimit | undefined;
 
 /**
  * Spend one of this IP's free requests; false once today's are used up.
  *
- * Without Redis configured (local dev) there's no limit.
+ * Local dev runs without a limit. Anywhere else, missing Redis config throws
+ * rather than silently leaving the site's key unlimited.
  */
 export async function takeFreeRequest(ip: string): Promise<boolean> {
-	if (!process.env.UPSTASH_REDIS_REST_URL && !process.env.KV_REST_API_URL) {
-		return true;
+	const configured = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+	if (!configured) {
+		if (dev) {
+			return true;
+		}
+		throw new RateLimiterUnavailableError(
+			'Rate limiter not configured: set UPSTASH_REDIS_REST_URL/TOKEN or KV_REST_API_URL/TOKEN'
+		);
 	}
 
 	limiter ??= new Ratelimit({

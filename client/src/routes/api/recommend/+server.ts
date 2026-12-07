@@ -3,7 +3,11 @@ import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { InvalidProviderError, resolveCredentials } from '$lib/server/credentials';
 import { fetchLetterboxdHistory, LetterboxdUserNotFoundError } from '$lib/server/letterboxd';
-import { FREE_REQUESTS_PER_DAY, takeFreeRequest } from '$lib/server/ratelimit';
+import {
+	FREE_REQUESTS_PER_DAY,
+	RateLimiterUnavailableError,
+	takeFreeRequest
+} from '$lib/server/ratelimit';
 import { InvalidApiKeyError, NoRecommendationsError, recommendFilms } from '$lib/server/recommend';
 import { addTmdbDetails } from '$lib/server/tmdb';
 
@@ -44,11 +48,26 @@ export const GET: RequestHandler = async ({ url, request, getClientAddress }) =>
 	}
 
 	// Checked after the username so a typo doesn't use up a free request.
-	if (resolved.usesSiteKey && !(await takeFreeRequest(getClientAddress()))) {
-		error(
-			429,
-			`That's all ${FREE_REQUESTS_PER_DAY} free recommendations for today. Add your own API key to keep going.`
-		);
+	if (resolved.usesSiteKey) {
+		let allowed;
+		try {
+			allowed = await takeFreeRequest(getClientAddress());
+		} catch (err) {
+			if (err instanceof RateLimiterUnavailableError) {
+				console.error(err.message);
+				error(
+					503,
+					'Free recommendations are unavailable right now. Add your own API key to use the site.'
+				);
+			}
+			throw err;
+		}
+		if (!allowed) {
+			error(
+				429,
+				`That's all ${FREE_REQUESTS_PER_DAY} free recommendations for today. Add your own API key to keep going.`
+			);
+		}
 	}
 
 	let films;
