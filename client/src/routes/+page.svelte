@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+
 	import letterboxdLogo from '../assets/letterboxd.svg';
+	import {
+		readLetterboxdExportZip,
+		selectForPrompt,
+		type LetterboxdExport
+	} from '$lib/letterboxdExport';
 
 	// types
 	interface Movie {
@@ -15,6 +21,10 @@
 	// form inputs
 	let username = '';
 	let genre = '';
+
+	// optional: a Letterboxd export (.zip) for the full history instead of RSS
+	let letterboxdExport: LetterboxdExport | null = null;
+	let exportError: string | null = null;
 
 	// optional: the visitor's own LLM key, kept in this browser only
 	type Provider = 'anthropic' | 'openai';
@@ -56,11 +66,20 @@
 		error = null;
 
 		try {
-			const params = new URLSearchParams({ username, genre });
 			const headers: Record<string, string> = ownKey.trim()
 				? { 'x-llm-provider': ownKeyProvider, 'x-llm-api-key': ownKey.trim() }
 				: {};
-			const response = await fetch(`/api/recommend?${params}`, { headers });
+			const response = letterboxdExport
+				? await fetch('/api/recommend', {
+						method: 'POST',
+						headers: { ...headers, 'content-type': 'application/json' },
+						body: JSON.stringify({
+							genre: genre || undefined,
+							entries: selectForPrompt(letterboxdExport.entries),
+							seen: letterboxdExport.seen
+						})
+					})
+				: await fetch(`/api/recommend?${new URLSearchParams({ username, genre })}`, { headers });
 			if (!response.ok) {
 				const body = await response.json().catch(() => null);
 				throw new Error(body?.message ?? 'Failed to fetch recommendations.');
@@ -75,6 +94,31 @@
 		} finally {
 			loading = false;
 		}
+	}
+
+	async function loadExport(event: Event): Promise<void> {
+		const file = (event.currentTarget as HTMLInputElement).files?.[0];
+		letterboxdExport = null;
+		exportError = null;
+		if (!file) {
+			return;
+		}
+
+		try {
+			const parsed = readLetterboxdExportZip(new Uint8Array(await file.arrayBuffer()));
+			if (parsed.entries.length === 0) {
+				exportError = 'No rated, reviewed or liked films found in that file.';
+			} else {
+				letterboxdExport = parsed;
+			}
+		} catch {
+			exportError = "That doesn't look like a Letterboxd export .zip.";
+		}
+	}
+
+	function clearExport(): void {
+		letterboxdExport = null;
+		exportError = null;
 	}
 
 	function resetForm(): void {
@@ -141,14 +185,40 @@
 						class="text-lg sm:text-xl text-gray-300 leading-relaxed flex flex-col items-center justify-center space-y-4"
 					>
 						<span class="text-center">I want movie recommendations for</span>
-						<input
-							type="text"
-							bind:value={username}
-							class="text-center inline-input w-full max-w-xs"
-							required
-							placeholder="(some Letterboxd username)"
-							style="--accent-color: {accentColor};"
-						/>
+						{#if letterboxdExport}
+							<p class="text-center text-base">
+								my Letterboxd export ({letterboxdExport.seen.length} films logged,
+								{letterboxdExport.entries.length} rated, reviewed or liked)
+								<button
+									type="button"
+									on:click={clearExport}
+									class="underline text-sm text-gray-400 ml-1">use a username instead</button
+								>
+							</p>
+						{:else}
+							<input
+								type="text"
+								bind:value={username}
+								class="text-center inline-input w-full max-w-xs"
+								required
+								placeholder="(some Letterboxd username)"
+								style="--accent-color: {accentColor};"
+							/>
+							<p class="text-sm text-gray-400 text-center">
+								or
+								<label class="underline cursor-pointer">
+									upload your Letterboxd export
+									<input type="file" accept=".zip" on:change={loadExport} class="sr-only" />
+								</label>
+								(the .zip from
+								<a href="https://letterboxd.com/settings/data/" target="_blank" class="underline"
+									>Settings -> Data</a
+								>) to use your whole history
+							</p>
+							{#if exportError}
+								<p class="text-sm text-red-500">{exportError}</p>
+							{/if}
+						{/if}
 						<span class="text-center">in the genre of</span>
 						<select
 							bind:value={genre}

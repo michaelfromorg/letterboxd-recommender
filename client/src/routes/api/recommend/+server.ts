@@ -1,6 +1,8 @@
 import { error, json } from '@sveltejs/kit';
+import { z } from 'zod';
 
 import { env } from '$env/dynamic/private';
+import { MAX_PROMPT_ENTRIES, MAX_REVIEW_LENGTH } from '$lib/letterboxdExport';
 import { InvalidProviderError, resolveCredentials } from '$lib/server/credentials';
 import { fetchLetterboxdHistory, LetterboxdUserNotFoundError } from '$lib/server/letterboxd';
 import {
@@ -10,9 +12,11 @@ import {
 } from '$lib/server/ratelimit';
 import { InvalidApiKeyError, NoRecommendationsError, recommendFilms } from '$lib/server/recommend';
 import { addTmdbDetails } from '$lib/server/tmdb';
+import type { DiaryEntry, SeenFilm } from '$lib/types';
 
 import type { RequestHandler } from './$types';
 
+/** Recommend from a username's public RSS feed (their ~50 most recent entries). */
 export const GET: RequestHandler = async ({ url, request, getClientAddress }) => {
 	const username = url.searchParams.get('username')?.trim();
 	const genre = url.searchParams.get('genre') || undefined;
@@ -20,19 +24,7 @@ export const GET: RequestHandler = async ({ url, request, getClientAddress }) =>
 		error(400, 'Enter a Letterboxd username.');
 	}
 
-	let resolved;
-	try {
-		resolved = resolveCredentials(request.headers, env.ANTHROPIC_API_KEY ?? '');
-	} catch (err) {
-		if (err instanceof InvalidProviderError) {
-			error(400, err.message);
-		}
-		throw err;
-	}
-
-	if (resolved.usesSiteKey && !env.ANTHROPIC_API_KEY) {
-		error(503, "This site doesn't have an API key set up. Add your own to use it.");
-	}
+	const credentials = resolveRequestCredentials(request);
 
 	let history;
 	try {
@@ -47,11 +39,79 @@ export const GET: RequestHandler = async ({ url, request, getClientAddress }) =>
 		error(422, `${username} hasn't logged any films recently.`);
 	}
 
-	// Checked after the username so a typo doesn't use up a free request.
+	return recommend({ history, seen: history, genre, credentials, ip: getClientAddress() });
+};
+
+const ExportRequestSchema = z.object({
+	genre: z.string().max(50).optional(),
+	entries: z
+		.array(
+			z.object({
+				title: z.string().max(300),
+				year: z.string().max(10),
+				rating: z.number().min(0).max(5).optional(),
+				liked: z.boolean(),
+				rewatch: z.boolean(),
+				watchedDate: z.string().max(20).optional(),
+				review: z.string().max(MAX_REVIEW_LENGTH).optional()
+			})
+		)
+		.min(1)
+		.max(MAX_PROMPT_ENTRIES),
+	seen: z.array(z.object({ title: z.string().max(300), year: z.string().max(10) })).max(50_000)
+});
+
+/**
+ * Recommend from an uploaded Letterboxd export, parsed in the browser: a
+ * selection of entries for the prompt, plus every logged film to filter out.
+ */
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+	const credentials = resolveRequestCredentials(request);
+
+	const body = ExportRequestSchema.safeParse(await request.json().catch(() => null));
+	if (!body.success) {
+		error(400, "That export couldn't be read. Make sure it's the .zip from Letterboxd.");
+	}
+
+	const { entries, seen, genre } = body.data;
+	return recommend({ history: entries, seen, genre, credentials, ip: getClientAddress() });
+};
+
+function resolveRequestCredentials(request: Request) {
+	let resolved;
+	try {
+		resolved = resolveCredentials(request.headers, env.ANTHROPIC_API_KEY ?? '');
+	} catch (err) {
+		if (err instanceof InvalidProviderError) {
+			error(400, err.message);
+		}
+		throw err;
+	}
+
+	if (resolved.usesSiteKey && !env.ANTHROPIC_API_KEY) {
+		error(503, "This site doesn't have an API key set up. Add your own to use it.");
+	}
+	return resolved;
+}
+
+async function recommend({
+	history,
+	seen,
+	genre,
+	credentials: resolved,
+	ip
+}: {
+	history: DiaryEntry[];
+	seen: SeenFilm[];
+	genre?: string;
+	credentials: ReturnType<typeof resolveRequestCredentials>;
+	ip: string;
+}): Promise<Response> {
+	// Taken only once the input is valid, so a typo doesn't use up a free request.
 	if (resolved.usesSiteKey) {
 		let allowed;
 		try {
-			allowed = await takeFreeRequest(getClientAddress());
+			allowed = await takeFreeRequest(ip);
 		} catch (err) {
 			if (err instanceof RateLimiterUnavailableError) {
 				console.error(err.message);
@@ -72,7 +132,7 @@ export const GET: RequestHandler = async ({ url, request, getClientAddress }) =>
 
 	let films;
 	try {
-		films = await recommendFilms(resolved.credentials, history, genre);
+		films = await recommendFilms(resolved.credentials, history, seen, genre);
 	} catch (err) {
 		if (err instanceof InvalidApiKeyError && !resolved.usesSiteKey) {
 			error(401, 'That API key was rejected. Check it and try again.');
@@ -87,4 +147,4 @@ export const GET: RequestHandler = async ({ url, request, getClientAddress }) =>
 		await addTmdbDetails(films, env.TMDB_API_KEY);
 	}
 	return json(films);
-};
+}

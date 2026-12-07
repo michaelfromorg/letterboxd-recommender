@@ -17,3 +17,8 @@ export interface RecommendedFilm {
 	tmdbPosterUrl?: string;
 	letterboxdUrl?: string;
 }
+
+export interface SeenFilm {
+	title: string;
+	year: string;
+}

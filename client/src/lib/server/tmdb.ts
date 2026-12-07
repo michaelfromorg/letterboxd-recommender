@@ -1,4 +1,4 @@
-import type { RecommendedFilm } from './types.js';
+import type { RecommendedFilm } from '$lib/types';
 
 const TMDB_API_BASE_URL = 'https://api.themoviedb.org/3';
 const TMDB_POSTER_BASE_URL = 'https://image.tmdb.org/t/p/w500';
