@@ -174,11 +174,8 @@
 				style="filter: drop-shadow(0 0 0.75rem {accentColor});"
 			/>
 			<h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-center">
-				<span style="color: {accentColor};" class="block xs:inline">Letterboxd</span><span
-					class="block xs:inline"
-				>
-					Recommender
-				</span>
+				<span style="color: {accentColor};" class="block xs:inline">Letterboxd</span>
+				<span class="block xs:inline">Recommender</span>
 			</h1>
 		</div>
 
@@ -212,9 +209,9 @@
 							/>
 							<p class="text-sm text-gray-400 text-center">
 								or
-								<label class="underline cursor-pointer">
-									upload your Letterboxd export
+								<label class="cursor-pointer">
 									<input type="file" accept=".zip" onchange={loadExport} class="sr-only" />
+									<span class="underline">upload your Letterboxd export</span>
 								</label>
 								(the .zip from
 								<a href="https://letterboxd.com/settings/data/" target="_blank" class="underline">
@@ -248,7 +245,7 @@
 							<select
 								bind:value={ownKeyProvider}
 								onchange={saveOwnKey}
-								class="custom-select w-full"
+								class="custom-select w-full text-base"
 								style="--accent-color: {accentColor};"
 							>
 								<option value="anthropic">Anthropic (Claude)</option>
@@ -260,7 +257,7 @@
 								onchange={saveOwnKey}
 								autocomplete="off"
 								placeholder={ownKeyProvider === 'openai' ? 'sk-...' : 'sk-ant-...'}
-								class="text-center inline-input w-full"
+								class="text-center inline-input w-full text-base"
 								style="--accent-color: {accentColor};"
 							/>
 						</div>
@@ -294,27 +291,21 @@
 		{/if}
 
 		{#if recommendations.length}
-			<div
-				class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6 mt-8 sm:mt-12"
-			>
+			<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6 mt-8 sm:mt-12">
 				{#each recommendations as movie (`${movie.name} ${movie.year}`)}
 					<div class="movie-card group" style="--accent-color: {accentColor};">
-						<a href={movie.letterboxdUrl} target="_blank">
+						<a href={movie.letterboxdUrl} target="_blank" class="w-28 shrink-0 sm:w-full">
 							{#if movie.tmdbPosterUrl}
-								<img
-									src={movie.tmdbPosterUrl}
-									alt={movie.name}
-									class="w-full h-auto rounded-t-lg"
-								/>
+								<img src={movie.tmdbPosterUrl} alt={movie.name} class="w-full h-auto" />
 							{:else}
 								<div
-									class="w-full aspect-[2/3] rounded-t-lg bg-[#2c3440] flex items-center justify-center p-4 text-center text-gray-400"
+									class="w-full aspect-[2/3] bg-[#2c3440] flex items-center justify-center p-4 text-center text-gray-400"
 								>
 									{movie.name}
 								</div>
 							{/if}
 						</a>
-						<div class="p-4 bg-[#1c2228] rounded-b-lg">
+						<div class="p-4 bg-[#1c2228]">
 							<h3
 								class="text-base sm:text-lg font-semibold mb-2 group-hover:text-[var(--accent-color)] transition-colors"
 							>
@@ -404,7 +395,7 @@
 	}
 
 	.movie-card {
-		@apply bg-[#1c2228] rounded-lg overflow-hidden shadow-lg transform hover:-translate-y-1 transition duration-300 ease-in-out;
+		@apply flex sm:flex-col bg-[#1c2228] rounded-lg overflow-hidden shadow-lg transform hover:-translate-y-1 transition duration-300 ease-in-out;
 	}
 
 	.movie-card:hover {
