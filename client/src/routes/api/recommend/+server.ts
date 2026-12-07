@@ -1,18 +1,22 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 
-import { env } from '$env/dynamic/private';
-import { MAX_PROMPT_ENTRIES, MAX_REVIEW_LENGTH } from '$lib/letterboxdExport';
-import { InvalidProviderError, resolveCredentials } from '$lib/server/credentials';
-import { fetchLetterboxdHistory, LetterboxdUserNotFoundError } from '$lib/server/letterboxd';
+import { ANTHROPIC_API_KEY, TMDB_API_KEY } from '$app/env/private';
+import { MAX_PROMPT_ENTRIES, MAX_REVIEW_LENGTH } from '#lib/letterboxdExport.ts';
+import { InvalidProviderError, resolveCredentials } from '#lib/server/credentials.ts';
+import { fetchLetterboxdHistory, LetterboxdUserNotFoundError } from '#lib/server/letterboxd.ts';
 import {
 	FREE_REQUESTS_PER_DAY,
 	RateLimiterUnavailableError,
 	takeFreeRequest
-} from '$lib/server/ratelimit';
-import { InvalidApiKeyError, NoRecommendationsError, recommendFilms } from '$lib/server/recommend';
-import { addTmdbDetails } from '$lib/server/tmdb';
-import type { DiaryEntry, SeenFilm } from '$lib/types';
+} from '#lib/server/ratelimit.ts';
+import {
+	InvalidApiKeyError,
+	NoRecommendationsError,
+	recommendFilms
+} from '#lib/server/recommend.ts';
+import { addTmdbDetails } from '#lib/server/tmdb.ts';
+import type { DiaryEntry, SeenFilm } from '#lib/types.ts';
 
 import type { RequestHandler } from './$types';
 
@@ -80,7 +84,7 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 function resolveRequestCredentials(request: Request) {
 	let resolved;
 	try {
-		resolved = resolveCredentials(request.headers, env.ANTHROPIC_API_KEY ?? '');
+		resolved = resolveCredentials(request.headers, ANTHROPIC_API_KEY ?? '');
 	} catch (err) {
 		if (err instanceof InvalidProviderError) {
 			error(400, err.message);
@@ -88,7 +92,7 @@ function resolveRequestCredentials(request: Request) {
 		throw err;
 	}
 
-	if (resolved.usesSiteKey && !env.ANTHROPIC_API_KEY) {
+	if (resolved.usesSiteKey && !ANTHROPIC_API_KEY) {
 		error(503, "This site doesn't have an API key set up. Add your own to use it.");
 	}
 	return resolved;
@@ -143,8 +147,8 @@ async function recommend({
 		throw err;
 	}
 
-	if (env.TMDB_API_KEY) {
-		await addTmdbDetails(films, env.TMDB_API_KEY);
+	if (TMDB_API_KEY) {
+		await addTmdbDetails(films, TMDB_API_KEY);
 	}
-	return json(films);
+	return Response.json(films);
 }

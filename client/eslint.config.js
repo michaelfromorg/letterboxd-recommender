@@ -28,6 +28,12 @@ export default [
 		}
 	},
 	{
-		ignores: ['build/', '.svelte-kit/', 'dist/']
+		rules: {
+			// The only links on the page go to Letterboxd and GitHub, never to app routes.
+			'svelte/no-navigation-without-resolve': ['error', { ignoreLinks: true }]
+		}
+	},
+	{
+		ignores: ['build/', '.svelte-kit/', '.vercel/', 'dist/']
 	}
 ];

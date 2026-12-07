@@ -4,7 +4,7 @@ import OpenAI from 'openai';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
 
-import type { DiaryEntry, RecommendedFilm, SeenFilm } from '$lib/types';
+import type { DiaryEntry, RecommendedFilm, SeenFilm } from '#lib/types.ts';
 
 export const RECOMMENDATION_COUNT = 4;
 
