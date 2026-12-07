@@ -174,11 +174,8 @@
 				style="filter: drop-shadow(0 0 0.75rem {accentColor});"
 			/>
 			<h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-center">
-				<span style="color: {accentColor};" class="block xs:inline">Letterboxd</span><span
-					class="block xs:inline"
-				>
-					Recommender
-				</span>
+				<span style="color: {accentColor};" class="block xs:inline">Letterboxd</span>
+				<span class="block xs:inline">Recommender</span>
 			</h1>
 		</div>
 
