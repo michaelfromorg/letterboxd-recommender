@@ -4,7 +4,7 @@ import OpenAI from 'openai';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
 
-import type { DiaryEntry, RecommendedFilm } from './types.js';
+import type { DiaryEntry, RecommendedFilm, SeenFilm } from '$lib/types';
 
 export const RECOMMENDATION_COUNT = 4;
 
@@ -12,7 +12,7 @@ export const RECOMMENDATION_COUNT = 4;
 // leaves enough, instead of re-prompting.
 const CANDIDATE_COUNT = RECOMMENDATION_COUNT + 4;
 
-const SYSTEM_PROMPT = `You recommend films to Letterboxd users based on their recent diary: what they watched, how they rated it, whether they liked it, and what they wrote.
+const SYSTEM_PROMPT = `You recommend films to Letterboxd users based on their Letterboxd diary: what they watched, how they rated it, whether they liked it, and what they wrote.
 
 Recommend ${CANDIDATE_COUNT} films the user has not logged. Order them best match first. Favour films that connect to specific entries, especially high ratings, likes and reviews, and avoid the obvious crowd-pleasers they have probably already seen unless the diary points straight at them. Give each film's original release year.
 
@@ -44,6 +44,7 @@ type Candidates = z.infer<typeof RecommendationsSchema>['recommendations'];
 export async function recommendFilms(
 	credentials: LlmCredentials,
 	history: DiaryEntry[],
+	seen: SeenFilm[],
 	genre?: string
 ): Promise<RecommendedFilm[]> {
 	const userMessage = buildUserMessage(history, genre);
@@ -66,7 +67,7 @@ export async function recommendFilms(
 		year: String(film.year),
 		reason: film.reason
 	}));
-	return pickUnseen(films, history, RECOMMENDATION_COUNT);
+	return pickUnseen(films, seen, RECOMMENDATION_COUNT);
 }
 
 async function askClaude(apiKey: string, userMessage: string): Promise<Candidates> {
@@ -132,11 +133,11 @@ export function buildUserMessage(history: DiaryEntry[], genre?: string): string 
  */
 export function pickUnseen(
 	candidates: RecommendedFilm[],
-	history: DiaryEntry[],
+	seen: SeenFilm[],
 	count: number
 ): RecommendedFilm[] {
-	const seen = new Set(history.map((entry) => filmKey(entry.title, entry.year)));
-	return candidates.filter((film) => !seen.has(filmKey(film.name, film.year))).slice(0, count);
+	const seenKeys = new Set(seen.map((film) => filmKey(film.title, film.year)));
+	return candidates.filter((film) => !seenKeys.has(filmKey(film.name, film.year))).slice(0, count);
 }
 
 function filmKey(title: string, year: string): string {
