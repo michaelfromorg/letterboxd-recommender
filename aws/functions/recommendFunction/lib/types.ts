@@ -1,26 +1,19 @@
-export interface Film {
-  id: string;
-  name: string;
+export interface DiaryEntry {
+  title: string;
   year: string;
-  posterUrl: string;
-  rating?: number;
-
-  // TODO(michaelfromyeg): break into separate type?
-  // if a film is reviewed, it also has reviewText and a datetime
-  datetime?: Date;
-  action?: string; // one-of added, watched, re-watched
-  reviewText?: string;
-  likesCount?: number;
-
-  tmdbPosterUrl?: string;
-  slug?: string;
+  rating?: number; // 0.5 to 5 stars
+  liked: boolean;
+  rewatch: boolean;
+  watchedDate?: string; // YYYY-MM-DD
+  review?: string;
+  tmdbId?: number;
 }
 
 export interface RecommendedFilm {
   name: string;
   year: string;
-  tmdbPosterUrl?: string;
-  slug?: string;
-
   reason: string;
+
+  tmdbPosterUrl?: string;
+  letterboxdUrl?: string;
 }

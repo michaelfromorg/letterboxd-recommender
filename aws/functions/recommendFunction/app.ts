@@ -1,100 +1,57 @@
 import { APIGatewayProxyEvent, APIGatewayProxyResult } from "aws-lambda";
 
-import type { RecommendedFilm } from "./lib/types";
 import { getChatGPTRecommendations } from "./lib/ai.js";
 import {
-  addLetterboxdSlug,
-  addTmdbPosterUrls,
-  fetchLetterboxdDiary,
-  fetchLetterboxdFilms,
-  fetchLetterboxdReviews,
-} from "./lib/betterboxd.js";
-// import { RECOMMENDATIONS } from "./mock.js";
+  fetchLetterboxdHistory,
+  LetterboxdUserNotFoundError,
+} from "./lib/letterboxd.js";
+import { addTmdbDetails } from "./lib/tmdb.js";
 
 export const lambdaHandler = async (
   event: APIGatewayProxyEvent
 ): Promise<APIGatewayProxyResult> => {
-  const { username, genre, source } = event.queryStringParameters || {};
-  console.log(
-    `Received request for username: ${username}, genre: ${genre}, source: ${source}`
-  );
+  const { username, genre } = event.queryStringParameters || {};
+  console.log(`Received request for username: ${username}, genre: ${genre}`);
 
   if (!username) {
-    return {
-      headers: {
-        "Access-Control-Allow-Headers": "Content-Type",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET",
-      },
-      statusCode: 400,
-      body: JSON.stringify({ message: "Missing username parameter" }),
-    };
-  }
-
-  if (!source || !["Diary", "Reviews"].includes(source)) {
-    return {
-      headers: {
-        "Access-Control-Allow-Headers": "Content-Type",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET",
-      },
-      statusCode: 400,
-      body: JSON.stringify({
-        message: "Missing source parameter or invalid source",
-      }),
-    };
+    return jsonResponse(400, { message: "Missing username parameter" });
   }
 
   try {
-    console.log(
-      "Fetching all user's seen films and reviewed films in parallel from Letterboxd"
-    );
+    const history = await fetchLetterboxdHistory(username);
+    if (history.length === 0) {
+      return jsonResponse(422, {
+        message: `${username} has no recent diary entries to recommend from`,
+      });
+    }
 
-    const [seenFilmsResult, reviewedFilmsResult] = await Promise.all([
-      fetchLetterboxdFilms(username),
-      source === "Diary"
-        ? fetchLetterboxdDiary(username)
-        : fetchLetterboxdReviews(username),
-    ]);
-
-    const seenFilms = seenFilmsResult.films;
-    const reviewedFilms = reviewedFilmsResult.films;
-
-    console.log("Successfully fetched both seen and reviewed films");
-    const recommendedFilms: RecommendedFilm[] = await getChatGPTRecommendations(
-      seenFilms,
-      reviewedFilms,
+    const recommendedFilms = await getChatGPTRecommendations(
+      history,
       [],
       genre
     );
+    await addTmdbDetails(recommendedFilms, process.env.TmdbApiKey as string);
 
-    await addTmdbPosterUrls(recommendedFilms);
-    await addLetterboxdSlug(recommendedFilms);
-
-    console.log("Returning recommendations", recommendedFilms);
-    return {
-      headers: {
-        "Access-Control-Allow-Headers": "Content-Type",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET",
-        "Content-Type": "application/json",
-      },
-      statusCode: 200,
-      body: JSON.stringify(recommendedFilms),
-    };
+    return jsonResponse(200, recommendedFilms);
   } catch (error) {
+    if (error instanceof LetterboxdUserNotFoundError) {
+      return jsonResponse(404, { message: error.message });
+    }
+
     console.error("Error occurred while processing the request:", error);
-    return {
-      headers: {
-        "Access-Control-Allow-Headers": "Content-Type",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET",
-      },
-      statusCode: 500,
-      body: JSON.stringify({
-        message: "Internal Server Error",
-        error: (error as any).message,
-      }),
-    };
+    return jsonResponse(500, { message: "Internal Server Error" });
   }
 };
+
+function jsonResponse(statusCode: number, body: unknown): APIGatewayProxyResult {
+  return {
+    statusCode,
+    headers: {
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  };
+}

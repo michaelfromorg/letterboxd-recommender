@@ -1,7 +1,6 @@
 {
   "queryStringParameters": {
     "username": "tylerbenning",
-    "genre": "History",
-    "source": "Reviews"
+    "genre": "History"
   }
 }

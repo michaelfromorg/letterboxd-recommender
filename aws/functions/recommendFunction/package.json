@@ -1,22 +1,21 @@
 {
-  "dependencies": {
-    "cheerio": "^1.0.0",
-    "node-fetch": "^3.3.2",
-    "puppeteer-core": "^21.5.1"
-  },
-  "description": "AWS Lambda Function that loads Chromium. Refer to https://github.com/Sparticuz/chromium#install for compatible versions.",
+  "description": "AWS Lambda function that recommends films from a user's Letterboxd history.",
   "devDependencies": {
-    "@sparticuz/chromium": "^119.0.0",
     "@types/aws-lambda": "^8.10.145",
-    "aws-lambda": "^1.0.7",
-    "typescript": "^5.6.2"
+    "@types/node": "^22.20.7",
+    "typescript": "^5.6.2",
+    "vitest": "^5.1.2"
   },
-  "main": "app.mjs",
-  "name": "recommder-function",
+  "main": "dist/app.js",
+  "name": "recommend-function",
   "private": true,
   "scripts": {
-    "build": "rm -rf dist && tsc"
+    "build": "rm -rf dist && tsc",
+    "test": "vitest run"
   },
   "type": "module",
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1"
+  }
 }

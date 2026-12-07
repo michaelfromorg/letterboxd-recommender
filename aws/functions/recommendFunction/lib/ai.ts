@@ -1,11 +1,7 @@
-import fetch from "node-fetch";
-
-import { arrayToCSV } from "./csv.js";
-import { RecommendedFilm, Film } from "./types.js";
+import { DiaryEntry, RecommendedFilm } from "./types.js";
 
 export async function getChatGPTRecommendations(
-  seenFilms: Film[],
-  reviewedFilms: Film[],
+  history: DiaryEntry[],
   alreadySeen: RecommendedFilm[],
   genre: string | undefined,
   retries: number = 3
@@ -15,29 +11,7 @@ export async function getChatGPTRecommendations(
   }
 
   const apiKey = process.env.OpenApiKey as string;
-
-  if (reviewedFilms.length > 100) {
-    // shuffle the array and take the first 100, to give a reasonable sample
-    reviewedFilms.sort(() => Math.random() - 0.5);
-    reviewedFilms = reviewedFilms.slice(0, 100);
-  }
-
-  // create prompt ready version of reviewed films
-  const sanitizedFilms: Array<Record<string, unknown>> = [...reviewedFilms]
-    .map((film) => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { id, slug, posterUrl, tmdbPosterUrl, likesCount, ...rest } = film;
-      return rest;
-    })
-    .map((film) => {
-      const { datetime, ...rest } = film;
-      if (!datetime) {
-        return film;
-      }
-
-      return { ...rest, reviewedOn: new Date(datetime).toLocaleDateString() };
-    });
-  const csvData = arrayToCSV(sanitizedFilms);
+  const historyText = formatHistory(history);
 
   // TODO(michaelfromyeg): add Gemini support
   const apiUrl = "https://api.openai.com/v1/chat/completions";
@@ -51,9 +25,9 @@ export async function getChatGPTRecommendations(
           .map((film) => film.name)
           .join(", ")} also. DO NOT recommend those.`
       : "";
-  const prompt = `${genrePrompt}Based on my Letterboxd reviews, recommend 4 movies I haven't seen before. 
+  const prompt = `${genrePrompt}Based on my recent Letterboxd diary, recommend 4 movies I haven't seen before. 
 
-${csvData}
+${historyText}
 
 Provide your recommendations in the following JSON format:
 [
@@ -78,21 +52,12 @@ Provide your recommendations in the following JSON format:
     "reason": "Brief reason for recommendation"
   }
 ]
-where name is the title of the movie, year is its release year, and the reason is a brief explanation for the recommendation. The reasoning should show a clear link to my Letterboxd reviews.
+where name is the title of the movie, year is its release year, and the reason is a brief explanation for the recommendation. The reasoning should show a clear link to my Letterboxd diary.
 
-The movie recommendations must be new movies, i.e., they should NOT be present within my reviews.${alreadySeenPrompt} Your response must be valid JSON.`;
+The movie recommendations must be new movies, i.e., they should NOT be present within my diary.${alreadySeenPrompt} Your response must be valid JSON.`;
 
-  if (process.env.NODE_ENV === "developmentfalse") {
-    console.log("ChatGPT prompt:", prompt);
-    return Array.from({ length: 4 }, (_, i) => ({
-      name: `Movie Title ${i + 1}`,
-      year: `200${i + 1}`,
-      reason: `Reason for recommendation ${i + 1}`,
-    }));
-  } else {
-    if (!apiKey) {
-      throw new Error("Missing OpenAI API key");
-    }
+  if (!apiKey) {
+    throw new Error("Missing OpenAI API key");
   }
 
   const response = await fetch(apiUrl, {
@@ -137,16 +102,18 @@ The movie recommendations must be new movies, i.e., they should NOT be present w
         recommendedFilms
       );
       return await getChatGPTRecommendations(
-        seenFilms,
-        reviewedFilms,
+        history,
         alreadySeen,
         genre,
         retries - 1
       );
     }
 
+    const seenTitles = new Set(
+      history.map((entry) => entry.title.toLowerCase())
+    );
     const newAlreadySeen = recommendedFilms.filter((film) =>
-      seenFilms.some((seenFilm) => seenFilm.name === film.name)
+      seenTitles.has(film.name.toLowerCase())
     );
     if (newAlreadySeen.length >= 2) {
       console.warn(
@@ -154,8 +121,7 @@ The movie recommendations must be new movies, i.e., they should NOT be present w
         recommendedFilms
       );
       return await getChatGPTRecommendations(
-        seenFilms,
-        reviewedFilms,
+        history,
         [...alreadySeen, ...newAlreadySeen],
         genre,
         retries - 1
@@ -167,4 +133,15 @@ The movie recommendations must be new movies, i.e., they should NOT be present w
     console.error("Error parsing ChatGPT response:", error);
     throw new Error("Failed to parse ChatGPT recommendations");
   }
+}
+
+function formatHistory(history: DiaryEntry[]): string {
+  return history
+    .map((entry) => {
+      const rating = entry.rating ? `${entry.rating}/5` : "unrated";
+      const liked = entry.liked ? ", liked" : "";
+      const review = entry.review ? `\n  Review: ${entry.review}` : "";
+      return `- ${entry.title} (${entry.year}): ${rating}${liked}${review}`;
+    })
+    .join("\n");
 }

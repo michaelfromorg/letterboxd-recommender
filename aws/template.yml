@@ -16,32 +16,16 @@ Parameters:
     Type: String
 
 Resources:
-  ChromiumLayer:
-    Type: AWS::Serverless::LayerVersion
-    Properties:
-      Description: Chromium with Node.js integration for AWS Lambda
-      ContentUri: layers/chromium
-      CompatibleRuntimes:
-        - &nodejsRuntime nodejs18.x
-      CompatibleArchitectures:
-        - &chromiumArch x86_64
-      RetentionPolicy: Delete
-    Metadata:
-      BuildMethod: *nodejsRuntime
-      BuildArchitecture: *chromiumArch
-
   RecommendFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: functions/recommendFunction
       Handler: dist/app.lambdaHandler
-      Runtime: *nodejsRuntime
+      Runtime: nodejs22.x
       Architectures:
-        - *chromiumArch
-      Layers:
-        - !Ref ChromiumLayer
+        - arm64
       Timeout: 29
-      MemorySize: 1024
+      MemorySize: 256
       Environment:
         Variables:
           OpenApiKey: !Ref OpenApiKey
