@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { buildUserMessage, pickUnseen } from './recommend.js';
+import {
+	buildUserMessage,
+	InvalidApiKeyError,
+	NoRecommendationsError,
+	pickUnseen,
+	recommendFilms
+} from './recommend.js';
 import type { DiaryEntry, RecommendedFilm } from '#lib/types.ts';
 
 function entry(overrides: Partial<DiaryEntry>): DiaryEntry {
@@ -75,5 +81,83 @@ describe('buildUserMessage', () => {
 		const message = buildUserMessage([entry({})], 'Horror');
 
 		expect(message.endsWith('Recommend Horror films.')).toBe(true);
+	});
+});
+
+describe('recommendFilms', () => {
+	const RONIN = { title: 'Ronin', year: 1998, reason: 'You liked Heat.' };
+
+	// Stubs the network so the real SDKs build the request and parse the reply.
+	function stubReply(status: number, body: unknown) {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json(body, { status }))
+		);
+	}
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("parses films out of Claude's structured reply", async () => {
+		stubReply(200, {
+			type: 'message',
+			role: 'assistant',
+			stop_reason: 'end_turn',
+			content: [{ type: 'text', text: JSON.stringify({ recommendations: [RONIN] }) }]
+		});
+
+		const films = await recommendFilms({ provider: 'anthropic', apiKey: 'key' }, [entry({})], []);
+
+		expect(films).toEqual([{ name: 'Ronin', year: '1998', reason: 'You liked Heat.' }]);
+	});
+
+	it("parses films out of OpenAI's structured reply", async () => {
+		stubReply(200, {
+			object: 'response',
+			status: 'completed',
+			output: [
+				{
+					type: 'message',
+					role: 'assistant',
+					status: 'completed',
+					content: [
+						{
+							type: 'output_text',
+							text: JSON.stringify({ recommendations: [RONIN] }),
+							annotations: []
+						}
+					]
+				}
+			]
+		});
+
+		const films = await recommendFilms({ provider: 'openai', apiKey: 'key' }, [entry({})], []);
+
+		expect(films).toEqual([{ name: 'Ronin', year: '1998', reason: 'You liked Heat.' }]);
+	});
+
+	it('reports a refusal from Claude as no recommendations', async () => {
+		stubReply(200, { type: 'message', role: 'assistant', stop_reason: 'refusal', content: [] });
+
+		const result = recommendFilms({ provider: 'anthropic', apiKey: 'key' }, [entry({})], []);
+
+		await expect(result).rejects.toThrow(NoRecommendationsError);
+	});
+
+	it('reports a key Anthropic rejects as invalid', async () => {
+		stubReply(401, { type: 'error', error: { type: 'authentication_error', message: 'no' } });
+
+		const result = recommendFilms({ provider: 'anthropic', apiKey: 'bad' }, [entry({})], []);
+
+		await expect(result).rejects.toThrow(InvalidApiKeyError);
+	});
+
+	it('reports a key OpenAI rejects as invalid', async () => {
+		stubReply(401, { error: { type: 'invalid_request_error', message: 'no' } });
+
+		const result = recommendFilms({ provider: 'openai', apiKey: 'bad' }, [entry({})], []);
+
+		await expect(result).rejects.toThrow(InvalidApiKeyError);
 	});
 });
