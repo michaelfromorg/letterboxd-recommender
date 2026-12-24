@@ -9,7 +9,7 @@ export default defineConfig({
 		tailwindcss(),
 		sveltekit({
 			preprocess: vitePreprocess(),
-			adapter: adapter({ runtime: 'nodejs24.x' })
+			adapter: adapter({ runtime: 'nodejs26.x' })
 		})
 	],
 	test: { include: ['src/**/*.test.ts'] }
